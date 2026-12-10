@@ -228,8 +228,21 @@ class FrettingProfile(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="stale")
     requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The quantizer's settings (ADR-0021), refreshed with the weights: {tempo_factor,
+    # triplet_ratio} set only if they beat the default on held-out songs.
+    rhythm: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    rhythm_status: Mapped[str | None] = mapped_column(Text)
+    rhythm_default_accuracy: Mapped[float | None] = mapped_column(Float)
+    rhythm_tuned_accuracy: Mapped[float | None] = mapped_column(Float)
+    rhythm_songs: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
-    __table_args__ = (CheckConstraint(_in("status", PROFILE_STATUSES), name="status"),)
+    __table_args__ = (
+        CheckConstraint(_in("status", PROFILE_STATUSES), name="status"),
+        CheckConstraint(
+            f"rhythm_status IS NULL OR {_in('rhythm_status', ('ready', 'insufficient'))}",
+            name="rhythm_status",
+        ),
+    )
 
 
 class Job(Base):

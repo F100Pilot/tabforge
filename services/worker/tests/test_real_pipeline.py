@@ -296,3 +296,13 @@ def test_the_result_keeps_the_notes_and_beats_it_was_quantized_from(tmp_path: Pa
     notes = result.features["notes"]
     assert notes and all(len(n) == 4 for n in notes)
     assert result.features["side_ratios"] is None
+
+
+def test_the_owner_rhythm_reaches_the_quantizer(tmp_path: Path) -> None:
+    # ADR-0021: a learnt tempo factor of 0.5 keeps every other beat: half the tempo.
+    from tabforge_worker.arrange.quantize import Rhythm
+
+    pipe, _, _ = _pipeline(FakeSource(lambda dst: write_tone(dst, 1.0)))
+    default = pipe.process(_job("guitar_stem"), lambda _: None)
+    halved = pipe.process(replace(_job("guitar_stem"), rhythm=Rhythm(0.5)), lambda _: None)
+    assert (default.score["tempo_bpm"], halved.score["tempo_bpm"]) == (120, 60)

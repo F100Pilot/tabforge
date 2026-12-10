@@ -19,6 +19,7 @@ import psycopg
 
 from tabforge_worker import profiles, queue, retention
 from tabforge_worker.arrange.fretting import Weights
+from tabforge_worker.arrange.quantize import Rhythm
 from tabforge_worker.pipeline import Pipeline, PipelineError, Stage, StubPipeline
 
 log = logging.getLogger("tabforge_worker")
@@ -128,7 +129,7 @@ def run_once(conn: psycopg.Connection[Any], config: WorkerConfig, pipeline: Pipe
     job = queue.claim_next(conn, config.lease_s, config.max_attempts)
     if job is None:
         return False
-    job = replace(job, weights=_owner_weights(conn, job))
+    job = replace(job, weights=_owner_weights(conn, job), rhythm=_owner_rhythm(conn, job))
     current: list[Stage] = []
 
     def on_stage(stage: Stage) -> None:
@@ -154,7 +155,8 @@ def run_once(conn: psycopg.Connection[Any], config: WorkerConfig, pipeline: Pipe
         log.info(_event("job_gone", job=job.id))  # owner deleted their account mid-job
         return True
     fretting = "default" if job.weights is None else "profile"
-    log.info(_event("job_done", job=job.id, tab=tab_id, fretting=fretting))
+    rhythm = "default" if job.rhythm is None else "profile"
+    log.info(_event("job_done", job=job.id, tab=tab_id, fretting=fretting, rhythm=rhythm))
     return True
 
 
@@ -166,6 +168,17 @@ def _owner_weights(conn: psycopg.Connection[Any], job: queue.ClaimedJob) -> Weig
         raise
     except psycopg.Error:
         log.exception(_event("fretting_profile_unreadable", job=job.id))
+        return None
+
+
+def _owner_rhythm(conn: psycopg.Connection[Any], job: queue.ClaimedJob) -> Rhythm | None:
+    """The owner's learnt quantizer settings (ADR-0021); the default if they cannot be read."""
+    try:
+        return profiles.accepted_rhythm(conn, job.owner_id)
+    except psycopg.OperationalError:
+        raise
+    except psycopg.Error:
+        log.exception(_event("rhythm_profile_unreadable", job=job.id))
         return None
 
 
@@ -195,6 +208,11 @@ def refresh_profiles(conn: psycopg.Connection[Any], limit: int = PROFILES_PER_RU
                 default_accuracy=_rounded(result.default_accuracy),
                 tuned_accuracy=_rounded(result.tuned_accuracy),
                 accepted=result.weights is not None,
+                rhythm_status=refreshed.rhythm.status,
+                rhythm_songs=refreshed.rhythm.songs,
+                rhythm_default=_rounded(refreshed.rhythm.default_accuracy),
+                rhythm_tuned=_rounded(refreshed.rhythm.tuned_accuracy),
+                rhythm_accepted=refreshed.rhythm.rhythm is not None,
                 seconds=round(refreshed.seconds, 2),
             )
         )

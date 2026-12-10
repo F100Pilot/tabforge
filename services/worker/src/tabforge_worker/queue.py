@@ -15,6 +15,7 @@ from tabforge_score import Score
 from tabforge_score.compare import tuning_name
 
 from tabforge_worker.arrange.fretting import Weights
+from tabforge_worker.arrange.quantize import Rhythm
 from tabforge_worker.separation import DEFAULT_SEPARATION
 
 MAX_ATTEMPTS_ERROR = "max_attempts_exceeded"
@@ -54,6 +55,8 @@ class ClaimedJob:
     separation: str | None = None
     # The owner's tuned string/fret weights (ADR-0011), set by the worker loop; None = default.
     weights: Weights | None = None
+    # The owner's learnt quantizer settings (ADR-0021), set by the worker loop; None = default.
+    rhythm: Rhythm | None = None
 
 
 def claim_next(conn: psycopg.Connection[Any], lease_s: int, max_attempts: int) -> ClaimedJob | None:
@@ -138,6 +141,14 @@ def complete(
             conn.execute(
                 "INSERT INTO revision_features (revision_id, features) VALUES (%s, %s::jsonb)",
                 (revision_id, json.dumps(features)),
+            )
+            # New training data when the tab has a correct tab (ADR-0021): refresh the profile.
+            conn.execute(
+                "INSERT INTO fretting_profiles (user_id, status, requested_at) "
+                "SELECT %s, 'stale', now() WHERE EXISTS "
+                "(SELECT 1 FROM tab_references WHERE tab_id = %s) "
+                "ON CONFLICT (user_id) DO UPDATE SET status = 'stale', requested_at = now()",
+                (job.owner_id, tab_id),
             )
         conn.execute(
             "UPDATE tabs SET current_revision_id = %s WHERE id = %s", (revision_id, tab_id)

@@ -17,6 +17,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from tabforge_worker.arrange.fretting import Weights
+from tabforge_worker.arrange.quantize import Rhythm
 from tabforge_worker.learning import (
     ReferenceRow,
     RevisionRow,
@@ -26,6 +27,15 @@ from tabforge_worker.learning import (
     tune,
     weights_from_json,
     weights_to_json,
+)
+from tabforge_worker.rhythm_learning import (
+    MAX_SONGS,
+    RhythmResult,
+    RhythmSong,
+    rhythm_from_json,
+    rhythm_to_json,
+    song_from_features,
+    tune_rhythm,
 )
 
 MAX_ROWS = 800  # newest references (one per track) / edited tabs read per refresh
@@ -65,6 +75,30 @@ ORDER BY t.created_at DESC, t.id
 LIMIT %s
 """
 
+# ADR-0021: per tab with a correct tab, what its latest `ai` revision was quantized from.
+_RHYTHM_SONGS = """
+SELECT t.id, f.features, r.notes
+FROM tabs t
+JOIN LATERAL (
+    SELECT v.id FROM tab_revisions v
+    JOIN revision_features fv ON fv.revision_id = v.id
+    WHERE v.tab_id = t.id AND v.source = 'ai'
+    ORDER BY v.created_at DESC, v.id DESC LIMIT 1
+) latest ON true
+JOIN revision_features f ON f.revision_id = latest.id
+JOIN tab_references r ON r.tab_id = t.id
+WHERE t.owner_id = %s
+ORDER BY t.created_at DESC, t.id, r.track_index
+"""
+
+_SAVE_RHYTHM = """
+UPDATE fretting_profiles
+SET rhythm = %(rhythm)s, rhythm_status = %(status)s,
+    rhythm_default_accuracy = %(default_accuracy)s, rhythm_tuned_accuracy = %(tuned_accuracy)s,
+    rhythm_songs = %(songs)s
+WHERE user_id = %(user_id)s
+"""
+
 _SAVE = """
 UPDATE fretting_profiles
 SET status = CASE WHEN requested_at IS NOT DISTINCT FROM %(claimed)s
@@ -80,6 +114,7 @@ RETURNING status
 class Refreshed:
     user_id: uuid.UUID
     result: TuningResult
+    rhythm: RhythmResult
     status: str | None  # as stored: the result's, or "stale" if marked again; None if gone
     seconds: float  # time spent tuning
 
@@ -102,6 +137,37 @@ def load_training_set(conn: psycopg.Connection[Any], user_id: uuid.UUID) -> list
         for tab, edited, generated in conn.execute(_REVISIONS, (user_id, MAX_ROWS))
     ]
     return build_training_set(references, revisions)
+
+
+def load_rhythm_songs(conn: psycopg.Connection[Any], user_id: uuid.UUID) -> list[RhythmSong]:
+    """The newest songs with a correct tab and stored features (ADR-0020), one per tab."""
+    by_tab: dict[str, tuple[Any, list[Any]]] = {}
+    for tab, features, notes in conn.execute(_RHYTHM_SONGS, (user_id,)):
+        key = str(tab)
+        if key not in by_tab and len(by_tab) >= MAX_SONGS:
+            break
+        by_tab.setdefault(key, (features, []))[1].append(notes)
+    songs = []
+    for tab, (features, references) in by_tab.items():
+        try:
+            songs.append(song_from_features(tab, features, references))
+        except (TypeError, ValueError, KeyError):
+            continue  # an unreadable row teaches nothing
+    return songs
+
+
+def save_rhythm(conn: psycopg.Connection[Any], user_id: uuid.UUID, result: RhythmResult) -> None:
+    conn.execute(
+        _SAVE_RHYTHM,
+        {
+            "rhythm": None if result.rhythm is None else Jsonb(rhythm_to_json(result.rhythm)),
+            "status": result.status,
+            "default_accuracy": result.default_accuracy,
+            "tuned_accuracy": result.tuned_accuracy,
+            "songs": result.songs,
+            "user_id": user_id,
+        },
+    )
 
 
 def save_result(
@@ -139,6 +205,7 @@ def refresh_next(conn: psycopg.Connection[Any]) -> Refreshed | None:
         user_id, claimed = row
         try:
             tracks = load_training_set(conn, user_id)
+            songs = load_rhythm_songs(conn, user_id)
         except psycopg.Error:
             raise
         except Exception as exc:
@@ -146,12 +213,15 @@ def refresh_next(conn: psycopg.Connection[Any]) -> Refreshed | None:
     started = time.perf_counter()
     try:
         result = tune(tracks)
+        rhythm = tune_rhythm(songs)  # ADR-0021, with the weights
     except Exception as exc:
         raise TuningError(user_id) from exc
     seconds = time.perf_counter() - started
     with conn.transaction():
         status = save_result(conn, user_id, claimed, result)
-    return Refreshed(user_id, result, status, seconds)
+        if status is not None:
+            save_rhythm(conn, user_id, rhythm)
+    return Refreshed(user_id, result, rhythm, status, seconds)
 
 
 def postpone(conn: psycopg.Connection[Any], user_id: uuid.UUID) -> None:
@@ -172,3 +242,13 @@ def accepted_weights(conn: psycopg.Connection[Any], user_id: uuid.UUID) -> Weigh
         (user_id,),
     ).fetchone()
     return None if row is None else weights_from_json(row[0])
+
+
+def accepted_rhythm(conn: psycopg.Connection[Any], user_id: uuid.UUID) -> Rhythm | None:
+    """The user's learnt quantizer settings while they are in use (ADR-0021)."""
+    row = conn.execute(
+        "SELECT rhythm FROM fretting_profiles "
+        "WHERE user_id = %s AND rhythm_status = 'ready' AND rhythm IS NOT NULL",
+        (user_id,),
+    ).fetchone()
+    return None if row is None else rhythm_from_json(row[0])

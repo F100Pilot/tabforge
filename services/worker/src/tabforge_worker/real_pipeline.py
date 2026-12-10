@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from tabforge_worker.arrange.clean import clean_notes
 from tabforge_worker.arrange.fretting import DEFAULT_WEIGHTS
+from tabforge_worker.arrange.quantize import DEFAULT_RHYTHM
 from tabforge_worker.arrange.tracks import arrange_guitar, arrange_lead_rhythm
 from tabforge_worker.arrange.tuning import detect_tuning
 from tabforge_worker.media import MediaError, normalize_to_wav, probe_duration_s
@@ -107,13 +108,14 @@ class RealPipeline:
 
             on_stage(Stage.ARRANGING)
             weights = job.weights or DEFAULT_WEIGHTS  # the owner's tuned weights (ADR-0011)
+            rhythm = job.rhythm or DEFAULT_RHYTHM  # the owner's learnt quantizer (ADR-0021)
             tuning = self._tuning or detect_tuning(notes, weights).tuning
             ratios = None
             if job.source_kind == "mix":
                 ratios = self._stereo.get().side_ratios(guitar, notes)
-                score = arrange_lead_rhythm(notes, beats, ratios, tuning, weights)
+                score = arrange_lead_rhythm(notes, beats, ratios, tuning, weights, rhythm)
             else:
-                score = arrange_guitar(notes, beats, tuning, weights)
+                score = arrange_guitar(notes, beats, tuning, weights, rhythm)
         return PipelineResult(
             score.model_dump(mode="json"),
             round(duration * 1000),
