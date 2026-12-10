@@ -154,5 +154,6 @@ test("sign in, transcribe, edit, sign out and delete the account", async ({ page
   // The deleted account's tab is gone for good: signing in again with the same email starts empty.
   await signIn(page, email);
   await page.goto(tabUrl);
-  await expect(page.getByRole("alert")).toBeVisible();
+  // Not just any role="alert": Next's route announcer (__next-route-announcer__) is one too.
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
 });

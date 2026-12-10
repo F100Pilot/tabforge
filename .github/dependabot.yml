@@ -1,17 +1,37 @@
+# One grouped pull request per ecosystem and month (ADR-0015: fewer Actions runs, fewer red
+# emails). Major versions are left out: they change APIs (TypeScript 6, Python 3.15, actions
+# v7...) and are updated on purpose, by hand, with their own fixes.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /apps/web
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
+    groups:
+      web: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: uv
-    directory: /services/api
-    schedule: { interval: weekly }
-  - package-ecosystem: uv
-    directory: /services/worker
-    schedule: { interval: weekly }
+    directories: [/services/api, /services/worker, /packages/score, /apps/desktop]
+    schedule: { interval: monthly }
+    groups:
+      python: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directories: [/services/api, /services/worker]
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
+    groups:
+      docker: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
