@@ -166,6 +166,22 @@ class TabRevision(Base):
     )
 
 
+class RevisionFeatures(Base):
+    """What an `ai` revision was quantized from (ADR-0020): cleaned notes in seconds and beats.
+
+    `features`: {"notes": [[onset_s, offset_s, pitch, velocity], ...], "beats": [s, ...],
+    "side_ratios": [...] | null}. Written by the worker; read by the rhythm learning.
+    """
+
+    __tablename__ = "revision_features"
+
+    revision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tab_revisions.id", ondelete="CASCADE"), primary_key=True
+    )
+    features: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+
+
 class TabReference(Base):
     """The correct tab of the same song, reduced to note events (ADR-0009).
 

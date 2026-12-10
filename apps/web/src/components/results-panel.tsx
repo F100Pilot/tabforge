@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { formatPercent } from "@/lib/comparison-view";
 import { formatDate } from "@/lib/format";
-import { change, kindLabel, retranscribeProblemMessage, separationLabel } from "@/lib/results-view";
+import { change, kindLabel, retranscribeProblemMessage, separationLabel, tempoNote } from "@/lib/results-view";
 import { SignInPrompt } from "./sign-in-prompt";
 
 /** ADR-0018: how TabForge does on the user's own songs (tracks with a correct tab). */
@@ -56,6 +56,7 @@ export function ResultsPanel() {
             <h2>{kindLabel(t.source_kind)}</h2>
             <p className="muted">
               {t.songs} {t.songs === 1 ? "pista" : "pistas"} · {t.reference_notes} notas na tab certa
+              {t.off_tempo > 0 && ` · ${t.off_tempo} com o andamento a dobrar ou a metade`}
             </p>
             <Metrics counts={t} />
           </div>
@@ -71,6 +72,7 @@ export function ResultsPanel() {
               <th scope="col">Notas encontradas</th>
               <th scope="col">Notas a mais</th>
               <th scope="col">Posições certas</th>
+              <th scope="col">Ritmo certo</th>
               <th scope="col">Transcrita</th>
               <th scope="col">Transcrever outra vez</th>
             </tr>
@@ -83,7 +85,8 @@ export function ResultsPanel() {
         </table>
       </div>
       <p className="muted results-note">
-        Mede só a transcrição da IA (as edições e correções não contam). O número a verde ou vermelho é a diferença, em
+        Mede só a transcrição da IA (as edições e correções não contam). &quot;Ritmo certo&quot; conta as notas encontradas
+        que caem a menos de uma fusa do tempo da tab certa, depois de alinhar a introdução e o andamento. O número a verde ou vermelho é a diferença, em
         pontos, para a transcrição anterior da mesma música. Com banda, pode transcrever outra vez só com a pista
         guitarra do separador ou com a guitarra somada aos outros instrumentos, e comparar as duas aqui.
       </p>
@@ -106,11 +109,25 @@ function Metrics({ counts }: { counts: ResultCounts }) {
         <dt>Posições certas</dt>
         <dd>{formatPercent(counts.position_accuracy)}</dd>
       </div>
+      <div>
+        <dt>Ritmo certo</dt>
+        <dd>{formatPercent(counts.timing_accuracy)}</dd>
+      </div>
     </dl>
   );
 }
 
-function Cell({ latest, previous, lowerIsBetter = false }: { latest: number | null; previous: number | null; lowerIsBetter?: boolean }) {
+function Cell({
+  latest,
+  previous,
+  lowerIsBetter = false,
+  note = "",
+}: {
+  latest: number | null;
+  previous: number | null;
+  lowerIsBetter?: boolean;
+  note?: string;
+}) {
   const delta = change(latest, previous);
   const better = delta.startsWith("+") !== lowerIsBetter;
   return (
@@ -119,6 +136,7 @@ function Cell({ latest, previous, lowerIsBetter = false }: { latest: number | nu
       {delta && delta !== "=" && (
         <span className={`delta ${better ? "delta-up" : "delta-down"}`}> {delta}</span>
       )}
+      {note && <span className="muted results-track"> · {note}</span>}
     </td>
   );
 }
@@ -138,6 +156,7 @@ function Row({ item }: { item: ResultItem }) {
           <Cell latest={latest.recall} previous={previous?.recall ?? null} />
           <Cell latest={extra(latest)} previous={extra(previous)} lowerIsBetter />
           <Cell latest={latest.position_accuracy} previous={previous?.position_accuracy ?? null} />
+          <Cell latest={latest.timing_accuracy} previous={previous?.timing_accuracy ?? null} note={tempoNote(latest.tempo_ratio)} />
           <td>
             {formatDate(latest.created_at)}
             {latest.separation && <span className="muted results-track"> · {separationLabel(latest.separation)}</span>}
@@ -147,7 +166,7 @@ function Row({ item }: { item: ResultItem }) {
           </td>
         </>
       ) : (
-        <td colSpan={4} className="muted">
+        <td colSpan={5} className="muted">
           A transcrição atual não tem esta pista.
         </td>
       )}

@@ -138,7 +138,9 @@ def run_once(conn: psycopg.Connection[Any], config: WorkerConfig, pipeline: Pipe
 
     try:
         result = pipeline.process(job, on_stage)
-        tab_id = queue.complete(conn, job, result.score, result.duration_ms, result.sha256)
+        tab_id = queue.complete(
+            conn, job, result.score, result.duration_ms, result.sha256, result.features
+        )
     except PipelineError as exc:
         log.warning(_event("job_failed", job=job.id, error_code=exc.code))
         queue.fail(conn, job.id, exc.code)

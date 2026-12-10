@@ -285,3 +285,14 @@ def test_a_band_recording_uses_the_job_separation(tmp_path: Path) -> None:
     job = replace(_job("mix"), separation="guitar_other_piano")
     pipe.process(job, lambda _: None)
     assert separator.stems == [("guitar",), ("guitar", "other", "piano")]
+
+
+def test_the_result_keeps_the_notes_and_beats_it_was_quantized_from(tmp_path: Path) -> None:
+    # ADR-0020: for the rhythm learning, which quantizes again without the models.
+    pipe, _, _ = _pipeline(FakeSource(lambda dst: write_tone(dst, 1.0)))
+    result = pipe.process(_job("guitar_stem"), lambda _: None)
+    assert result.features is not None
+    assert result.features["beats"] == [0.0, 0.5, 1.0, 1.5]
+    notes = result.features["notes"]
+    assert notes and all(len(n) == 4 for n in notes)
+    assert result.features["side_ratios"] is None

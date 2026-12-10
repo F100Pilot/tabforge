@@ -384,3 +384,12 @@ def test_corrected_score_keeps_the_tuning_when_a_note_has_nowhere_to_go() -> Non
     fixed, applied, skipped = corrected_score(wrong, 0, [_ev_in(up, 1, 5, 5), _ev_in(up, 2, 4, 0)])
     assert fixed.tuning == STANDARD
     assert (applied, skipped) == (0, 1)  # 5/5 in the old tuning is not E3
+
+
+def test_timing_ok_counts_matched_attacks_within_an_eighth_of_a_quarter() -> None:
+    # ADR-0020: the rhythm measure. Positions do not matter for it.
+    ref = [_ev(0, 5, 5), _ev(1, 6, 2), _ev(2, 6, 3), _ev(3, 6, 5)]
+    # the same D3 on another string; 2.2 is off by about a sixteenth
+    ai = [_ev(0.05, 4, 0), _ev(1.0, 6, 2), _ev(2.2, 6, 3), _ev(3.0, 6, 5)]
+    result = compare(ai, ref)
+    assert (result.matched, result.timing_ok) == (4, 3)

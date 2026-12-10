@@ -38,6 +38,9 @@ class PipelineResult:
     score: dict[str, Any]
     duration_ms: int | None = None
     sha256: str | None = None
+    # What the score was quantized from (ADR-0020): {"notes": [[onset_s, offset_s, pitch,
+    # velocity], ...], "beats": [s, ...], "side_ratios": [...] | None}. None from the stub.
+    features: dict[str, Any] | None = None
 
 
 StageCallback = Callable[[Stage], None]

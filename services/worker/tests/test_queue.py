@@ -304,3 +304,17 @@ def test_the_separation_goes_from_the_job_to_the_ai_revision(conn: Conn) -> None
     assert revision_separation("mix", None) == "guitar"
     assert revision_separation("mix", "guitar_other_piano") == "guitar_other_piano"
     assert revision_separation("guitar_stem", None) is None
+
+
+def test_complete_stores_the_features_of_the_ai_revision(conn: Conn) -> None:
+    _job(conn)
+    job = queue.claim_next(conn, lease_s=600, max_attempts=3)
+    assert job is not None
+    features = {"notes": [[0.5, 1.0, 64, 90]], "beats": [0.0, 0.5], "side_ratios": None}
+    tab_id = queue.complete(conn, job, STUB_SCORE, features=features)
+    row = conn.execute(
+        "SELECT f.features FROM revision_features f JOIN tabs t ON t.current_revision_id = "
+        "f.revision_id WHERE t.id = %s",
+        (tab_id,),
+    ).fetchone()
+    assert row is not None and row[0] == features

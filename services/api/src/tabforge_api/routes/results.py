@@ -33,11 +33,15 @@ class Counts(BaseModel):
     precision: float  # 1 - "notas a mais"
     f1: float
     position_accuracy: float | None
+    timing_ok: int  # matched notes on time: within 1/8 of a quarter (ADR-0020)
+    timing_accuracy: float | None  # "ritmo certo": timing_ok / matched
 
 
 class RevisionResult(Counts):
     revision_id: uuid.UUID
     created_at: datetime
+    # The transcription's tempo over the correct tab's: 2 = it counted twice the beats.
+    tempo_ratio: float
     separation: str | None  # Demucs stems of a band recording (ADR-0019)
 
 
@@ -56,6 +60,7 @@ class ResultItem(BaseModel):
 class KindTotals(Counts):
     source_kind: str
     songs: int  # tracks with a latest result
+    off_tempo: int  # of them, transcribed at double or half the tempo
 
 
 class Results(BaseModel):
@@ -63,7 +68,7 @@ class Results(BaseModel):
     totals: list[KindTotals]
 
 
-def _counts(reference: int, ai: int, matched: int, positions: int) -> dict[str, Any]:
+def _counts(reference: int, ai: int, matched: int, positions: int, timing: int) -> dict[str, Any]:
     return {
         "reference_notes": reference,
         "ai_notes": ai,
@@ -73,6 +78,8 @@ def _counts(reference: int, ai: int, matched: int, positions: int) -> dict[str, 
         "precision": round(matched / ai, 4) if ai else 0.0,
         "f1": round(2 * matched / (reference + ai), 4) if reference + ai else 0.0,
         "position_accuracy": round(positions / matched, 4) if matched else None,
+        "timing_ok": timing,
+        "timing_accuracy": round(timing / matched, 4) if matched else None,
     }
 
 
@@ -88,7 +95,10 @@ def _measure(
         revision_id=revision.id,
         created_at=revision.created_at,
         separation=revision.separation,
-        **_counts(result.reference_notes, result.ai_notes, result.matched, positions),
+        tempo_ratio=round(1 / result.scale, 4),
+        **_counts(
+            result.reference_notes, result.ai_notes, result.matched, positions, result.timing_ok
+        ),
     )
 
 
@@ -105,7 +115,7 @@ def get_results(user: CurrentUser, session: SessionDep) -> Results:
         .all()
     )
     items: list[ResultItem] = []
-    totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0, 0])
+    totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0, 0, 0, 0])
     for tab in tabs:
         revisions = (
             session.execute(
@@ -164,10 +174,17 @@ def get_results(user: CurrentUser, session: SessionDep) -> Results:
                 t[2] += latest.ai_notes
                 t[3] += latest.matched
                 t[4] += latest.positions_ok
+                t[5] += latest.timing_ok
+                t[6] += int(latest.tempo_ratio != 1.0)
     return Results(
         items=items,
         totals=[
-            KindTotals(source_kind=kind, songs=t[0], **_counts(t[1], t[2], t[3], t[4]))
+            KindTotals(
+                source_kind=kind,
+                songs=t[0],
+                off_tempo=t[6],
+                **_counts(t[1], t[2], t[3], t[4], t[5]),
+            )
             for kind, t in sorted(totals.items())
         ],
     )

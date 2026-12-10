@@ -7,6 +7,13 @@ export function kindLabel(kind: string | null): string {
   return "—";
 }
 
+/** ADR-0020: the transcription counted twice (or half) the beats of the correct tab. */
+export function tempoNote(ratio: number): string {
+  if (ratio > 1.5) return "andamento a dobrar";
+  if (ratio < 0.75) return "andamento a metade";
+  return "";
+}
+
 /** ADR-0019: the Demucs stems a band transcription came from. */
 export function separationLabel(separation: string | null): string {
   if (separation === "guitar") return "Pista guitarra";

@@ -9,9 +9,9 @@ Pitch take seconds to load). Temporary files live in one directory per job, remo
 
 import hashlib
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from tabforge_worker.arrange.clean import clean_notes
 from tabforge_worker.arrange.fretting import DEFAULT_WEIGHTS
@@ -25,7 +25,7 @@ from tabforge_worker.pipeline import (
     StageCallback,
     plan_stages,
 )
-from tabforge_worker.ports import BeatTracker, Separator, StereoAnalyzer, Transcriber
+from tabforge_worker.ports import BeatTracker, NoteEvent, Separator, StereoAnalyzer, Transcriber
 from tabforge_worker.queue import ClaimedJob
 from tabforge_worker.separation import stems_for
 
@@ -108,9 +108,26 @@ class RealPipeline:
             on_stage(Stage.ARRANGING)
             weights = job.weights or DEFAULT_WEIGHTS  # the owner's tuned weights (ADR-0011)
             tuning = self._tuning or detect_tuning(notes, weights).tuning
+            ratios = None
             if job.source_kind == "mix":
                 ratios = self._stereo.get().side_ratios(guitar, notes)
                 score = arrange_lead_rhythm(notes, beats, ratios, tuning, weights)
             else:
                 score = arrange_guitar(notes, beats, tuning, weights)
-        return PipelineResult(score.model_dump(mode="json"), round(duration * 1000), sha)
+        return PipelineResult(
+            score.model_dump(mode="json"),
+            round(duration * 1000),
+            sha,
+            features=features(notes, beats, ratios),
+        )
+
+
+def features(
+    notes: Sequence[NoteEvent], beats: Sequence[float], ratios: Sequence[float] | None
+) -> dict[str, Any]:
+    """The quantizer's inputs, rounded to the millisecond (ADR-0020)."""
+    return {
+        "notes": [[round(n.onset_s, 3), round(n.offset_s, 3), n.pitch, n.velocity] for n in notes],
+        "beats": [round(b, 3) for b in beats],
+        "side_ratios": None if ratios is None else [round(r, 4) for r in ratios],
+    }

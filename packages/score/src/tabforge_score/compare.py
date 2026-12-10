@@ -78,6 +78,8 @@ class Comparison:
     onset_error: float | None  # mean |onset difference| of matched notes, quarter notes
     bars: tuple[BarResult, ...]
     differences: tuple[Difference, ...] = ()
+    # Matched attacks within TIMING_TOLERANCE of the reference, whatever their position (rhythm).
+    timing_ok: int = 0
 
 
 def score_events(score: Score, track: int = 0) -> list[NoteEvent]:
@@ -286,6 +288,7 @@ def compare(
         f1=f1,
         position_accuracy=positions_ok / matched if matched else None,
         onset_error=sum(e for _, _, e in pairs) / matched if matched else None,
+        timing_ok=sum(1 for _, _, e in pairs if e <= TIMING_TOLERANCE),
         bars=tuple(BarResult(bar, *counts) for bar, counts in sorted(per_bar.items())),
     )
 

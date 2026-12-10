@@ -85,6 +85,7 @@ def complete(
     score: dict[str, Any],
     duration_ms: int | None = None,
     sha256: str | None = None,
+    features: dict[str, Any] | None = None,
 ) -> uuid.UUID | None:
     """Store the generated tab and its first revision, and mark the job done (one transaction).
 
@@ -133,6 +134,11 @@ def complete(
             "VALUES (%s, %s::jsonb, 'ai', %s) RETURNING id",
             (tab_id, json.dumps(score), separation),
         )
+        if features is not None:  # the rhythm learning quantizes again from these (ADR-0020)
+            conn.execute(
+                "INSERT INTO revision_features (revision_id, features) VALUES (%s, %s::jsonb)",
+                (revision_id, json.dumps(features)),
+            )
         conn.execute(
             "UPDATE tabs SET current_revision_id = %s WHERE id = %s", (revision_id, tab_id)
         )

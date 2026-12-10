@@ -384,11 +384,16 @@ export interface ResultCounts {
   precision: number;
   f1: number;
   position_accuracy: number | null;
+  /** Matched notes on time (ADR-0020) and their share: "ritmo certo". */
+  timing_ok: number;
+  timing_accuracy: number | null;
 }
 
 export interface RevisionResult extends ResultCounts {
   revision_id: string;
   created_at: string;
+  /** The transcription's tempo over the correct tab's: 2 = it counted twice the beats. */
+  tempo_ratio: number;
   /** Demucs stems of a band recording (ADR-0019); null otherwise. */
   separation: string | null;
 }
@@ -408,6 +413,8 @@ export interface ResultItem {
 export interface KindTotals extends ResultCounts {
   source_kind: string;
   songs: number;
+  /** Of them, transcribed at double or half the tempo. */
+  off_tempo: number;
 }
 
 export interface Results {
@@ -424,14 +431,21 @@ function isCounts(v: Rec): boolean {
     isNum(v.recall) &&
     isNum(v.precision) &&
     isNum(v.f1) &&
-    isNullableNum(v.position_accuracy)
+    isNullableNum(v.position_accuracy) &&
+    isNum(v.timing_ok) &&
+    isNullableNum(v.timing_accuracy)
   );
 }
 
 function isRevisionResult(v: unknown): boolean {
   return (
     v === null ||
-    (isRec(v) && isCounts(v) && isStr(v.revision_id) && isStr(v.created_at) && isNullableStr(v.separation))
+    (isRec(v) &&
+      isCounts(v) &&
+      isStr(v.revision_id) &&
+      isStr(v.created_at) &&
+      isNullableStr(v.separation) &&
+      isNum(v.tempo_ratio))
   );
 }
 
@@ -455,7 +469,9 @@ export function parseResults(v: unknown): Results {
     }
   }
   for (const t of v.totals) {
-    if (!isRec(t) || !isStr(t.source_kind) || !isNum(t.songs) || !isCounts(t)) throw new ResponseShapeError("results");
+    if (!isRec(t) || !isStr(t.source_kind) || !isNum(t.songs) || !isNum(t.off_tempo) || !isCounts(t)) {
+      throw new ResponseShapeError("results");
+    }
   }
   return v as unknown as Results;
 }

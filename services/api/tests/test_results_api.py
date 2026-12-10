@@ -28,6 +28,17 @@ def _score(frets: list[tuple[int, int]]) -> dict[str, Any]:
     }
 
 
+def _double(frets: list[tuple[int, int]]) -> dict[str, Any]:
+    """The same notes at twice the tempo: each quarter becomes a half note (two beats)."""
+    return {
+        **_score(frets),
+        "bars": [
+            {"beats": [{"duration": 2, "notes": [{"string": s, "fret": f}]} for s, f in pair]}
+            for pair in (frets[:2], frets[2:])
+        ],
+    }
+
+
 def _notes(frets: list[tuple[int, int]]) -> list[dict[str, Any]]:
     return [
         {"onset": float(e.onset), "pitch": e.pitch, "string": e.string, "fret": e.fret, "bar": 1}
@@ -112,6 +123,21 @@ def test_latest_ai_revision_against_the_previous_one(client: TestClient, engine:
     [totals] = body["totals"]
     assert (totals["source_kind"], totals["songs"], totals["matched"]) == ("mix", 1, 4)
     assert totals["position_accuracy"] == 0.75
+    # ADR-0020: rhythm. Every matched attack is on time; same tempo as the correct tab.
+    assert (latest["timing_ok"], latest["timing_accuracy"], latest["tempo_ratio"]) == (4, 1.0, 1.0)
+    assert (totals["timing_ok"], totals["timing_accuracy"], totals["off_tempo"]) == (4, 1.0, 0)
+
+
+def test_a_transcription_at_double_tempo_is_flagged(client: TestClient, engine: Engine) -> None:
+    tab = _song(engine, [("ai", RIGHT)])
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE tab_revisions SET score = CAST(:s AS jsonb) WHERE tab_id = :t"),
+            {"s": json.dumps(_double(RIGHT)), "t": tab},
+        )
+    [item] = client.get("/v1/results").json()["items"]
+    assert item["latest"]["tempo_ratio"] == 2.0  # the transcription counted twice the beats
+    assert client.get("/v1/results").json()["totals"][0]["off_tempo"] == 1
 
 
 def test_each_result_says_which_separation_it_used(client: TestClient, engine: Engine) -> None:
