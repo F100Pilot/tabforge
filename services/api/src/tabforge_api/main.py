@@ -17,6 +17,8 @@ from tabforge_api.routes import (
     me,
     references,
     refret,
+    results,
+    retranscribe,
     tabs,
     tuning,
     uploads,
@@ -95,6 +97,8 @@ def create_app(
     app.include_router(tabs.router)
     app.include_router(references.router)
     app.include_router(refret.router)
+    app.include_router(retranscribe.router)
+    app.include_router(results.router)
     if local:
         app.include_router(local_storage.router)
     if settings.env == "desktop":
