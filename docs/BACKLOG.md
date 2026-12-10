@@ -51,7 +51,8 @@
 - [x] Detetar a afinação a partir das notas transcritas (ADR-0013): chão das notas graves + esforço do Viterbi para standard vs drop; 0,4 % de falsos alarmes em gravações E standard do GuitarSet; corda grave certa em 100 % das faixas afinadas abaixo que a tocam
 - [x] Limpeza das notas fracas antes do arranjo (`arrange/clean.py`): GuitarSet F1 0,777 → 0,800; neutra com banda (docs/eval/M3-notes.md)
 - [ ] Banda: a perda está na separação (BabySlakh: guitarra limpa F1 0,60, mistura 0,22). Medir em músicas reais se juntar as pistas "other"/"piano" do Demucs ajuda (no BabySlakh: F1 0,215 → 0,253)
-- [ ] Aprender o ritmo (quantização: tercinas, pausas, tempo) com pares áudio + tab certa alinhados — por fazer (ADR-0011 só aprende corda/traste)
+- [x] Medir o ritmo nos Resultados ("Ritmo certo", andamento) e guardar as notas em segundos e as batidas de cada transcrição (ADR-0020)
+- [ ] Aprender o ritmo por utilizador (andamento ×½/×1/×2, regra das tercinas) com os dados do ADR-0020, aceite só se melhorar o "Ritmo certo" em músicas não vistas
 - [ ] (Reavaliar com dados suficientes) fine-tuning da deteção de notas — o treino do Basic Pitch usa TensorFlow (excluído, ADR-0002) e o modelo ONNX não é treinável diretamente
 
 ## Desktop (ADR-0008)
