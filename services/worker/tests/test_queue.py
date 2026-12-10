@@ -225,3 +225,62 @@ def test_complete_names_the_tab_after_the_score_tuning(conn: Conn) -> None:
     assert conn.execute("SELECT tuning FROM tabs WHERE id = %s", (tab_id,)).fetchone() == (
         "D standard",
     )
+
+
+def _rerun_of(conn: Conn, tab_id: uuid.UUID) -> uuid.UUID:
+    """A second job for the same audio, for an existing tab (ADR-0018)."""
+    row = conn.execute(
+        "INSERT INTO jobs (audio_id, tab_id) SELECT audio_id, tab_id FROM jobs WHERE tab_id = %s "
+        "LIMIT 1 RETURNING id",
+        (tab_id,),
+    ).fetchone()
+    assert row is not None
+    job_id: uuid.UUID = row[0]
+    return job_id
+
+
+def test_a_rerun_adds_an_ai_revision_to_the_same_tab(conn: Conn) -> None:
+    _job(conn)
+    first = queue.claim_next(conn, lease_s=600, max_attempts=3)
+    assert first is not None
+    tab_id = queue.complete(conn, first, STUB_SCORE)
+    assert tab_id is not None
+    conn.execute("UPDATE tabs SET title = 'Bloom in the Gray' WHERE id = %s", (tab_id,))
+    rerun = _rerun_of(conn, tab_id)
+
+    job = queue.claim_next(conn, lease_s=600, max_attempts=3)
+    assert job is not None and (job.id, job.tab_id) == (rerun, tab_id)
+    score = {**STUB_SCORE, "tuning": [62, 57, 53, 48, 43, 38]}  # D standard
+    assert queue.complete(conn, job, score) == tab_id
+
+    assert conn.execute("SELECT count(*) FROM tabs").fetchone() == (1,)
+    revisions = conn.execute(
+        "SELECT id, source FROM tab_revisions WHERE tab_id = %s ORDER BY created_at, id",
+        (tab_id,),
+    ).fetchall()
+    assert [s for _, s in revisions] == ["ai", "ai"]
+    title, tuning, current = conn.execute(
+        "SELECT title, tuning, current_revision_id FROM tabs WHERE id = %s", (tab_id,)
+    ).fetchone() or (None, None, None)
+    assert (title, tuning) == ("Bloom in the Gray", "D standard")  # the user's title stays
+    newest = conn.execute(
+        "SELECT id FROM tab_revisions WHERE tab_id = %s AND score -> 'tuning' -> 0 = '62'",
+        (tab_id,),
+    ).fetchone()
+    assert newest is not None and current == newest[0]
+    assert _job_row(conn, rerun) == ("done", None, 1, None, tab_id)
+
+
+def test_a_rerun_whose_tab_was_deleted_makes_a_new_tab(conn: Conn) -> None:
+    _job(conn)
+    first = queue.claim_next(conn, lease_s=600, max_attempts=3)
+    assert first is not None
+    tab_id = queue.complete(conn, first, STUB_SCORE)
+    assert tab_id is not None
+    rerun = _rerun_of(conn, tab_id)
+    job = queue.claim_next(conn, lease_s=600, max_attempts=3)
+    assert job is not None and job.id == rerun
+    conn.execute("DELETE FROM tabs WHERE id = %s", (tab_id,))  # tab deleted meanwhile
+    new_tab = queue.complete(conn, job, STUB_SCORE)
+    assert new_tab is not None and new_tab != tab_id
+    assert _job_row(conn, rerun)[4] == new_tab

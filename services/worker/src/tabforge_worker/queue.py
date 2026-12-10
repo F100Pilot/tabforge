@@ -34,7 +34,7 @@ SET status = 'running', stage = NULL, error_code = NULL,
 FROM next, audio_assets a
 WHERE jobs.id = next.id AND a.id = jobs.audio_id
 RETURNING jobs.id, jobs.audio_id, jobs.attempts, a.source_kind, a.user_id,
-          a.storage_key, a.content_type
+          a.storage_key, a.content_type, jobs.tab_id
 """
 
 
@@ -47,6 +47,8 @@ class ClaimedJob:
     owner_id: uuid.UUID
     storage_key: str
     content_type: str
+    # Set for "Transcrever outra vez" (ADR-0018): the tab gets a new revision, not a new tab.
+    tab_id: uuid.UUID | None = None
     # The owner's tuned string/fret weights (ADR-0011), set by the worker loop; None = default.
     weights: Weights | None = None
 
@@ -83,6 +85,9 @@ def complete(
 ) -> uuid.UUID | None:
     """Store the generated tab and its first revision, and mark the job done (one transaction).
 
+    A rerun (`job.tab_id`, ADR-0018) adds the revision to that tab instead, keeping its title,
+    correct tabs and history; if the tab was deleted meanwhile, a new tab is made.
+
     Returns None, storing nothing, when the owner deleted their account meanwhile (US-07): the
     job is gone with them. KEY SHARE on the user row orders this against a concurrent delete
     (which waits, then cascades to the new tab) instead of deadlocking on the tab's foreign key.
@@ -101,11 +106,23 @@ def complete(
             "sha256 = COALESCE(%s, sha256) WHERE id = %s",
             (duration_ms, sha256, job.audio_id),
         )
-        tab_id = _scalar(
-            conn,
-            "INSERT INTO tabs (owner_id, title, tuning) VALUES (%s, %s, %s) RETURNING id",
-            (job.owner_id, title, _tuning_label(score)),
-        )
+        existing = None
+        if job.tab_id is not None:  # a rerun: the tab may have been deleted meanwhile
+            existing = conn.execute(
+                "SELECT id FROM tabs WHERE id = %s AND owner_id = %s FOR UPDATE",
+                (job.tab_id, job.owner_id),
+            ).fetchone()
+        if existing is not None:
+            tab_id: uuid.UUID = existing[0]
+            conn.execute(
+                "UPDATE tabs SET tuning = %s WHERE id = %s", (_tuning_label(score), tab_id)
+            )
+        else:
+            tab_id = _scalar(
+                conn,
+                "INSERT INTO tabs (owner_id, title, tuning) VALUES (%s, %s, %s) RETURNING id",
+                (job.owner_id, title, _tuning_label(score)),
+            )
         revision_id = _scalar(
             conn,
             "INSERT INTO tab_revisions (tab_id, score, source) "
