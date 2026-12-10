@@ -56,9 +56,13 @@ class FakeStereo:
 class FakeSeparator:
     def __init__(self) -> None:
         self.inputs: list[Path] = []
+        self.stems: list[tuple[str, ...]] = []
 
-    def isolate_guitar(self, audio: Path, workdir: Path) -> Path:
+    def isolate_guitar(
+        self, audio: Path, workdir: Path, stems: tuple[str, ...] = ("guitar",)
+    ) -> Path:
         self.inputs.append(audio)
+        self.stems.append(stems)
         out = workdir / "guitar.wav"
         shutil.copy(audio, out)
         return out
@@ -272,3 +276,12 @@ def test_quiet_notes_are_left_out_before_arranging() -> None:
         for n in beat.notes
     ]
     assert sounding == [64, 69]
+
+
+def test_a_band_recording_uses_the_job_separation(tmp_path: Path) -> None:
+    # ADR-0019: "guitar_other_piano" transcribes the sum of three Demucs stems.
+    pipe, _, separator = _pipeline(FakeSource(lambda dst: write_tone(dst, 1.0)))
+    pipe.process(_job("mix"), lambda _: None)
+    job = replace(_job("mix"), separation="guitar_other_piano")
+    pipe.process(job, lambda _: None)
+    assert separator.stems == [("guitar",), ("guitar", "other", "piano")]

@@ -27,6 +27,7 @@ from tabforge_worker.pipeline import (
 )
 from tabforge_worker.ports import BeatTracker, Separator, StereoAnalyzer, Transcriber
 from tabforge_worker.queue import ClaimedJob
+from tabforge_worker.separation import stems_for
 
 MAX_DURATION_S = 600.0  # US-01: 10 minutes
 
@@ -95,7 +96,9 @@ class RealPipeline:
             guitar = audio
             if Stage.SEPARATING in stages:
                 on_stage(Stage.SEPARATING)
-                guitar = self._separator.get().isolate_guitar(audio, work)
+                guitar = self._separator.get().isolate_guitar(
+                    audio, work, stems_for(job.separation)
+                )
 
             on_stage(Stage.TRANSCRIBING)
             # Quiet notes: harmonics and other instruments leaking into the stem (M3-notes).

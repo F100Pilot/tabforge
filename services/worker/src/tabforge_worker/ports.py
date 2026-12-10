@@ -25,7 +25,9 @@ class NoteEvent:
 
 
 class Separator(Protocol):
-    def isolate_guitar(self, audio: Path, workdir: Path) -> Path: ...
+    def isolate_guitar(
+        self, audio: Path, workdir: Path, stems: tuple[str, ...] = ("guitar",)
+    ) -> Path: ...
 
 
 class Transcriber(Protocol):

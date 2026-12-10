@@ -36,6 +36,7 @@ JOB_STAGES = ("normalizing", "separating", "transcribing", "arranging")
 TAB_VISIBILITIES = ("private", "unlisted", "public")
 REVISION_SOURCES = ("ai", "user", "learned")  # learned: ADR-0016
 PROFILE_STATUSES = ("stale", "ready", "insufficient")
+SEPARATIONS = ("guitar", "guitar_other_piano")  # Demucs stems of a band recording (ADR-0019)
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -154,9 +155,15 @@ class TabRevision(Base):
     )
     score: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False)
+    separation: Mapped[str | None] = mapped_column(Text)  # ADR-0019; band `ai` revisions only
     created_at: Mapped[datetime] = _created_at()
 
-    __table_args__ = (CheckConstraint(_in("source", REVISION_SOURCES), name="source"),)
+    __table_args__ = (
+        CheckConstraint(_in("source", REVISION_SOURCES), name="source"),
+        CheckConstraint(
+            f"separation IS NULL OR {_in('separation', SEPARATIONS)}", name="separation"
+        ),
+    )
 
 
 class TabReference(Base):
@@ -222,6 +229,7 @@ class Job(Base):
     error_code: Mapped[str | None] = mapped_column(Text)
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tab_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tabs.id", ondelete="SET NULL"))
+    separation: Mapped[str | None] = mapped_column(Text)  # ADR-0019; None = the default
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
@@ -231,6 +239,9 @@ class Job(Base):
         CheckConstraint(_in("status", JOB_STATUSES), name="status"),
         CheckConstraint(f"stage IS NULL OR {_in('stage', JOB_STAGES)}", name="stage"),
         CheckConstraint("attempts >= 0", name="attempts_non_negative"),
+        CheckConstraint(
+            f"separation IS NULL OR {_in('separation', SEPARATIONS)}", name="separation"
+        ),
         # Queue scan: oldest queued first (worker uses FOR UPDATE SKIP LOCKED).
         Index("ix_jobs_queued", "created_at", postgresql_where=text("status = 'queued'")),
     )

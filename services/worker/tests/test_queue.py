@@ -284,3 +284,23 @@ def test_a_rerun_whose_tab_was_deleted_makes_a_new_tab(conn: Conn) -> None:
     new_tab = queue.complete(conn, job, STUB_SCORE)
     assert new_tab is not None and new_tab != tab_id
     assert _job_row(conn, rerun)[4] == new_tab
+
+
+def test_the_separation_goes_from_the_job_to_the_ai_revision(conn: Conn) -> None:
+    # ADR-0019: band recordings record their Demucs stems; guitar-only ones record nothing.
+    def revision_separation(kind: str, separation: str | None) -> str | None:
+        job_id = _job(conn, kind)
+        conn.execute("UPDATE jobs SET separation = %s WHERE id = %s", (separation, job_id))
+        job = queue.claim_next(conn, lease_s=600, max_attempts=3)
+        assert job is not None and (job.id, job.separation) == (job_id, separation)
+        tab_id = queue.complete(conn, job, STUB_SCORE)
+        row = conn.execute(
+            "SELECT separation FROM tab_revisions WHERE tab_id = %s", (tab_id,)
+        ).fetchone()
+        assert row is not None
+        value: str | None = row[0]
+        return value
+
+    assert revision_separation("mix", None) == "guitar"
+    assert revision_separation("mix", "guitar_other_piano") == "guitar_other_piano"
+    assert revision_separation("guitar_stem", None) is None

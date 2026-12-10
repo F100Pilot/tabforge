@@ -15,6 +15,7 @@ from tabforge_score import Score
 from tabforge_score.compare import tuning_name
 
 from tabforge_worker.arrange.fretting import Weights
+from tabforge_worker.separation import DEFAULT_SEPARATION
 
 MAX_ATTEMPTS_ERROR = "max_attempts_exceeded"
 
@@ -34,7 +35,7 @@ SET status = 'running', stage = NULL, error_code = NULL,
 FROM next, audio_assets a
 WHERE jobs.id = next.id AND a.id = jobs.audio_id
 RETURNING jobs.id, jobs.audio_id, jobs.attempts, a.source_kind, a.user_id,
-          a.storage_key, a.content_type, jobs.tab_id
+          a.storage_key, a.content_type, jobs.tab_id, jobs.separation
 """
 
 
@@ -49,6 +50,8 @@ class ClaimedJob:
     content_type: str
     # Set for "Transcrever outra vez" (ADR-0018): the tab gets a new revision, not a new tab.
     tab_id: uuid.UUID | None = None
+    # Demucs stems for a band recording (ADR-0019); None = the default.
+    separation: str | None = None
     # The owner's tuned string/fret weights (ADR-0011), set by the worker loop; None = default.
     weights: Weights | None = None
 
@@ -123,11 +126,12 @@ def complete(
                 "INSERT INTO tabs (owner_id, title, tuning) VALUES (%s, %s, %s) RETURNING id",
                 (job.owner_id, title, _tuning_label(score)),
             )
+        separation = (job.separation or DEFAULT_SEPARATION) if job.source_kind == "mix" else None
         revision_id = _scalar(
             conn,
-            "INSERT INTO tab_revisions (tab_id, score, source) "
-            "VALUES (%s, %s::jsonb, 'ai') RETURNING id",
-            (tab_id, json.dumps(score)),
+            "INSERT INTO tab_revisions (tab_id, score, source, separation) "
+            "VALUES (%s, %s::jsonb, 'ai', %s) RETURNING id",
+            (tab_id, json.dumps(score), separation),
         )
         conn.execute(
             "UPDATE tabs SET current_revision_id = %s WHERE id = %s", (revision_id, tab_id)
