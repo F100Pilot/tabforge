@@ -30,6 +30,17 @@ TRIPLET_ADVANTAGE = 0.5
 
 
 @dataclass(frozen=True, slots=True)
+class Rhythm:
+    """The quantizer's learnable settings (ADR-0021)."""
+
+    tempo_factor: float = 1.0  # beats from the tracker x this: 0.5, 1 or 2 (`scale_beats`)
+    triplet_ratio: float = TRIPLET_ADVANTAGE  # `quantize(triplet_ratio=...)`
+
+
+DEFAULT_RHYTHM = Rhythm()
+
+
+@dataclass(frozen=True, slots=True)
 class Event:
     """Notes struck together, from tick `start` until tick `end` (exclusive)."""
 
@@ -72,16 +83,32 @@ def _snap_error(fracs: list[float], divisions: int) -> float:
     return sum(abs(f - round(f * divisions) / divisions) for f in fracs)
 
 
+def scale_beats(beats: Sequence[float], factor: float) -> list[float]:
+    """The beat grid at another tempo (ADR-0021): 0.5 keeps every other beat, 2 adds the
+    midpoints; 1 (or fewer than two beats) leaves it as it is. Sorted on the way."""
+    ordered = sorted(beats)
+    if factor == 1.0 or len(ordered) < 2:
+        return ordered
+    if factor == 0.5:
+        return ordered[::2]
+    if factor == 2.0:
+        doubled = [t for a, b in itertools.pairwise(ordered) for t in (a, (a + b) / 2)]
+        return [*doubled, ordered[-1]]
+    raise ValueError(f"tempo factor must be 0.5, 1 or 2, not {factor}")
+
+
 def quantize(
     notes: Sequence[NoteEvent],
     beats: Sequence[float],
     span: tuple[float, float] | None = None,
+    triplet_ratio: float = TRIPLET_ADVANTAGE,
 ) -> Quantized:
     """Place notes on the tick grid. `beats` are beat times in seconds (any order).
 
     `span` (first onset, last offset) fixes where bar 1 starts and how far the grid goes, so
     that several tracks cut from the same notes (Lead/Rhythm, ADR-0010) share one grid; by
-    default it is the span of `notes`.
+    default it is the span of `notes`. A beat uses triplets when they snap its onsets with
+    less than `triplet_ratio` times the error of sixteenths (0: never; learnt, ADR-0021).
     """
     if not notes and span is None:
         return Quantized((), frozenset(), TICKS_PER_BAR, _tempo(DEFAULT_BEAT_S))
@@ -99,7 +126,7 @@ def quantize(
     triplets = frozenset(
         i
         for i, fracs in by_beat.items()
-        if len(fracs) >= 2 and _snap_error(fracs, 3) < TRIPLET_ADVANTAGE * _snap_error(fracs, 4)
+        if len(fracs) >= 2 and _snap_error(fracs, 3) < triplet_ratio * _snap_error(fracs, 4)
     )
 
     def snap(t: float) -> int:

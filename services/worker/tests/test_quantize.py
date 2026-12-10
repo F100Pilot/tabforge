@@ -100,3 +100,22 @@ def test_total_ticks_round_up_to_whole_bars() -> None:
 def test_onset_near_beat_boundary_snaps_to_nearest_grid_point(onset: float) -> None:
     q = quantize([_n(0.0, 0.2), _n(onset, 0.5), _n(0.5, 1.0)], BEATS)
     assert q.events[1].start == 6
+
+
+def test_triplet_ratio_zero_never_uses_triplets() -> None:
+    # ADR-0021: the learnt rhythm can turn triplets off (or make them easier to choose).
+    third = BEAT / 3
+    notes = [_n(t, t + 0.1) for t in (0.0, third, 2 * third)] + [_n(0.5, 1.0)]
+    assert 0 not in quantize(notes, BEATS, triplet_ratio=0.0).triplet_beats
+    assert 0 in quantize(notes, BEATS, triplet_ratio=1.0).triplet_beats
+
+
+def test_scale_beats_halves_or_doubles_the_beat_grid() -> None:
+    from tabforge_worker.arrange.quantize import scale_beats
+
+    beats = [0.0, 0.5, 1.0, 1.5, 2.0]
+    assert scale_beats(beats, 1.0) == beats
+    assert scale_beats(beats, 0.5) == [0.0, 1.0, 2.0]
+    assert scale_beats(beats, 2.0) == [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+    assert scale_beats([3.0, 1.0, 2.0], 2.0) == [1.0, 1.5, 2.0, 2.5, 3.0]  # any order in
+    assert scale_beats([1.0], 0.5) == [1.0]
