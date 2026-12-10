@@ -361,9 +361,17 @@ export function parseYoutubeImport(v: unknown): YoutubeImport {
 }
 
 /** ADR-0018: transcribe the tab's recording again; the result becomes a new revision of the tab. */
-export async function retranscribeTab(tabId: string): Promise<Job> {
-  return parseJob(await request(`/v1/tabs/${encodeURIComponent(tabId)}/retranscribe`, { method: "POST" }));
+export async function retranscribeTab(tabId: string, separation?: Separation): Promise<Job> {
+  return parseJob(
+    await request(`/v1/tabs/${encodeURIComponent(tabId)}/retranscribe`, {
+      method: "POST",
+      ...(separation ? { headers: JSON_HEADERS, body: JSON.stringify({ separation }) } : {}),
+    }),
+  );
 }
+
+/** ADR-0019: which Demucs stems a band recording is transcribed from. */
+export type Separation = "guitar" | "guitar_other_piano";
 
 export interface ResultCounts {
   reference_notes: number;
@@ -381,6 +389,8 @@ export interface ResultCounts {
 export interface RevisionResult extends ResultCounts {
   revision_id: string;
   created_at: string;
+  /** Demucs stems of a band recording (ADR-0019); null otherwise. */
+  separation: string | null;
 }
 
 export interface ResultItem {
@@ -419,7 +429,10 @@ function isCounts(v: Rec): boolean {
 }
 
 function isRevisionResult(v: unknown): boolean {
-  return v === null || (isRec(v) && isCounts(v) && isStr(v.revision_id) && isStr(v.created_at));
+  return (
+    v === null ||
+    (isRec(v) && isCounts(v) && isStr(v.revision_id) && isStr(v.created_at) && isNullableStr(v.separation))
+  );
 }
 
 /** ADR-0018: GET /v1/results. */

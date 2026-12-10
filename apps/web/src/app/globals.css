@@ -1436,3 +1436,13 @@ kbd {
   margin-top: 0.75rem;
   font-size: 0.875rem;
 }
+.results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.results-actions .error {
+  white-space: normal;
+  font-size: 0.8125rem;
+}

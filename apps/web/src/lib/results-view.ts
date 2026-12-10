@@ -7,6 +7,13 @@ export function kindLabel(kind: string | null): string {
   return "—";
 }
 
+/** ADR-0019: the Demucs stems a band transcription came from. */
+export function separationLabel(separation: string | null): string {
+  if (separation === "guitar") return "Pista guitarra";
+  if (separation === "guitar_other_piano") return "Guitarra + outros";
+  return "";
+}
+
 /** Change from the previous transcription in percentage points ("+5", "−3", "="); "" if unknown. */
 export function change(latest: number | null, previous: number | null): string {
   if (latest === null || previous === null) return "";

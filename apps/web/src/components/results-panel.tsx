@@ -1,11 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getResults, isUnauthenticated, type ResultCounts, type ResultItem, type Results } from "@/lib/api";
+import {
+  getResults,
+  isUnauthenticated,
+  retranscribeTab,
+  type ResultCounts,
+  type ResultItem,
+  type Results,
+  type Separation,
+} from "@/lib/api";
 import { formatPercent } from "@/lib/comparison-view";
 import { formatDate } from "@/lib/format";
-import { change, kindLabel } from "@/lib/results-view";
+import { change, kindLabel, retranscribeProblemMessage, separationLabel } from "@/lib/results-view";
 import { SignInPrompt } from "./sign-in-prompt";
 
 /** ADR-0018: how TabForge does on the user's own songs (tracks with a correct tab). */
@@ -63,6 +72,7 @@ export function ResultsPanel() {
               <th scope="col">Notas a mais</th>
               <th scope="col">Posições certas</th>
               <th scope="col">Transcrita</th>
+              <th scope="col">Transcrever outra vez</th>
             </tr>
           </thead>
           <tbody>
@@ -73,8 +83,9 @@ export function ResultsPanel() {
         </table>
       </div>
       <p className="muted results-note">
-        Mede só a transcrição da IA (as edições e correções não contam). A seta mostra a diferença, em pontos, para a
-        transcrição anterior da mesma música.
+        Mede só a transcrição da IA (as edições e correções não contam). O número a verde ou vermelho é a diferença, em
+        pontos, para a transcrição anterior da mesma música. Com banda, pode transcrever outra vez só com a pista
+        guitarra do separador ou com a guitarra somada aos outros instrumentos, e comparar as duas aqui.
       </p>
     </>
   );
@@ -127,13 +138,70 @@ function Row({ item }: { item: ResultItem }) {
           <Cell latest={latest.recall} previous={previous?.recall ?? null} />
           <Cell latest={extra(latest)} previous={extra(previous)} lowerIsBetter />
           <Cell latest={latest.position_accuracy} previous={previous?.position_accuracy ?? null} />
-          <td>{formatDate(latest.created_at)}</td>
+          <td>
+            {formatDate(latest.created_at)}
+            {latest.separation && <span className="muted results-track"> · {separationLabel(latest.separation)}</span>}
+            {previous?.separation && previous.separation !== latest.separation && (
+              <span className="muted results-track"> (antes: {separationLabel(previous.separation)})</span>
+            )}
+          </td>
         </>
       ) : (
         <td colSpan={4} className="muted">
           A transcrição atual não tem esta pista.
         </td>
       )}
+      <td>
+        <Retranscribe tabId={item.tab_id} band={item.source_kind === "mix"} />
+      </td>
     </tr>
+  );
+}
+
+/** ADR-0019: a band recording can be transcribed again with either separation, to compare. */
+function Retranscribe({ tabId, band }: { tabId: string; band: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start(separation?: Separation) {
+    setBusy(true);
+    setError(null);
+    try {
+      const job = await retranscribeTab(tabId, separation);
+      router.push(`/jobs/${encodeURIComponent(job.id)}`);
+    } catch (err) {
+      setError(retranscribeProblemMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="results-actions">
+      {band ? (
+        <>
+          <button type="button" className="btn btn-small" disabled={busy} onClick={() => void start("guitar")}>
+            Pista guitarra
+          </button>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={busy}
+            onClick={() => void start("guitar_other_piano")}
+          >
+            Guitarra + outros
+          </button>
+        </>
+      ) : (
+        <button type="button" className="btn btn-small" disabled={busy} onClick={() => void start()}>
+          Transcrever
+        </button>
+      )}
+      {error && (
+        <span role="alert" className="error">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }

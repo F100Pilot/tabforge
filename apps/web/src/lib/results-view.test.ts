@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getResults, parseResults, ProblemError, retranscribeTab } from "./api";
-import { change, kindLabel, retranscribeProblemMessage } from "./results-view";
+import { change, kindLabel, retranscribeProblemMessage, separationLabel } from "./results-view";
 
 const counts = { reference_notes: 4, ai_notes: 5, matched: 3, positions_ok: 2, recall: 0.75, precision: 0.6, f1: 0.6667, position_accuracy: 0.6667 };
-const rev = (id: string, extra: object = {}) => ({ revision_id: id, created_at: "2026-12-10T10:00:00Z", ...counts, ...extra });
+const rev = (id: string, extra: object = {}) => ({ revision_id: id, created_at: "2026-12-10T10:00:00Z", separation: "guitar", ...counts, ...extra });
 const body = {
   items: [
     {
@@ -29,6 +29,7 @@ describe("results (ADR-0018)", () => {
   it("parses the results", () => {
     const r = parseResults(body);
     expect(r.items[0].latest?.recall).toBe(0.8);
+    expect(r.items[0].latest?.separation).toBe("guitar");
     expect(r.items[1].latest).toBeNull();
     expect(r.totals[0].songs).toBe(1);
     expect(() => parseResults({ items: [{}], totals: [] })).toThrow();
@@ -42,16 +43,23 @@ describe("results (ADR-0018)", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(job), { status: 201, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
     expect((await getResults()).items).toHaveLength(2);
-    expect((await retranscribeTab("t1")).id).toBe("j2");
+    expect((await retranscribeTab("t1", "guitar_other_piano")).id).toBe("j2");
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/v1\/results$/);
     expect(String(fetchMock.mock.calls[1][0])).toMatch(/\/v1\/tabs\/t1\/retranscribe$/);
     expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe("POST");
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({ separation: "guitar_other_piano" });
   });
 
   it("names the kinds of recording", () => {
     expect(kindLabel("guitar_stem")).toBe("Só a guitarra");
     expect(kindLabel("mix")).toBe("Guitarra com banda");
     expect(kindLabel(null)).toBe("—");
+  });
+
+  it("names the separations (ADR-0019)", () => {
+    expect(separationLabel("guitar")).toBe("Pista guitarra");
+    expect(separationLabel("guitar_other_piano")).toBe("Guitarra + outros");
+    expect(separationLabel(null)).toBe("");
   });
 
   it("shows the change in percentage points", () => {
