@@ -6,8 +6,8 @@ Decisions (ADR-0002, M0 results):
   better than sixteenths.
 - Durations come from the next onset (legato), not from Basic Pitch offsets (offset F1 was
   0.55 in M0). Offsets are only used to detect rests of one beat or more.
-- Bar 1 starts at the beat at or before the first onset; there is no downbeat detection, and
-  the meter is 4/4.
+- The grid starts at the beat at or before the first onset; bar 1 starts on the downbeat the
+  caller found (`downbeat`, ADR-0022), with rests before a pickup. The meter is 4/4.
 """
 
 import bisect
@@ -79,6 +79,11 @@ class _Grid:
         return i, max(0.0, (t - start) / (end - start))
 
 
+def beat_grid(beats: Sequence[float], first: float, last: float) -> list[float]:
+    """The beat times `quantize` places notes on for notes from `first` to `last` (seconds)."""
+    return list(_Grid(beats, first, last).times)
+
+
 def _snap_error(fracs: list[float], divisions: int) -> float:
     return sum(abs(f - round(f * divisions) / divisions) for f in fracs)
 
@@ -102,6 +107,7 @@ def quantize(
     beats: Sequence[float],
     span: tuple[float, float] | None = None,
     triplet_ratio: float = TRIPLET_ADVANTAGE,
+    downbeat: int = 0,
 ) -> Quantized:
     """Place notes on the tick grid. `beats` are beat times in seconds (any order).
 
@@ -109,6 +115,8 @@ def quantize(
     that several tracks cut from the same notes (Lead/Rhythm, ADR-0010) share one grid; by
     default it is the span of `notes`. A beat uses triplets when they snap its onsets with
     less than `triplet_ratio` times the error of sixteenths (0: never; learnt, ADR-0021).
+    `downbeat` (0-3) is the index of the first downbeat in the grid (`beat_grid`): the beats
+    before it become the end of bar 1, after rests (ADR-0022).
     """
     if not notes and span is None:
         return Quantized((), frozenset(), TICKS_PER_BAR, _tempo(DEFAULT_BEAT_S))
@@ -119,10 +127,11 @@ def quantize(
     if not notes:
         return Quantized((), frozenset(), TICKS_PER_BAR, _tempo(grid.period))
 
+    pickup = (BEATS_PER_BAR - downbeat % BEATS_PER_BAR) % BEATS_PER_BAR  # beats of rest first
     by_beat: dict[int, list[float]] = {}
     for n in notes:
         i, f = grid.locate(n.onset_s)
-        by_beat.setdefault(i, []).append(f)
+        by_beat.setdefault(i + pickup, []).append(f)
     triplets = frozenset(
         i
         for i, fracs in by_beat.items()
@@ -131,6 +140,7 @@ def quantize(
 
     def snap(t: float) -> int:
         i, f = grid.locate(t)
+        i += pickup
         if i in triplets:
             return i * TICKS_PER_BEAT + round(f * 3) * TRIPLET_EIGHTH
         return i * TICKS_PER_BEAT + round(f * 4) * SIXTEENTH

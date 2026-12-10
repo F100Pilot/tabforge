@@ -195,3 +195,4 @@ Aplicação Windows para um só utilizador, sem servidor. Os mesmos serviços co
 - [ADR-0019](adr/0019-separacao-a-escolha.md) — Separação com banda à escolha ("Pista guitarra" ou "Guitarra + outros") ao transcrever outra vez, medida na página Resultados
 - [ADR-0020](adr/0020-medir-o-ritmo-e-guardar-o-que-se-quantizou.md) — "Ritmo certo" e andamento nos Resultados; cada transcrição guarda as notas em segundos e as batidas para aprender o ritmo
 - [ADR-0021](adr/0021-aprender-o-ritmo.md) — Aprender o ritmo por utilizador (andamento ×½/×1/×2 e regra das tercinas), aceite só se melhorar o "Ritmo certo" em músicas não vistas
+- [ADR-0022](adr/0022-inicio-do-compasso.md) — Onde começa o compasso: a fase das batidas com mais mudanças de acorde e notas graves (antes: a batida da primeira nota)

@@ -53,6 +53,8 @@
 - [ ] Banda: a perda está na separação (BabySlakh: guitarra limpa F1 0,60, mistura 0,22). Medir em músicas reais se juntar as pistas "other"/"piano" do Demucs ajuda (no BabySlakh: F1 0,215 → 0,253)
 - [x] Medir o ritmo nos Resultados ("Ritmo certo", andamento) e guardar as notas em segundos e as batidas de cada transcrição (ADR-0020)
 - [x] Aprender o ritmo por utilizador (andamento ×½/×1/×2, regra das tercinas) com os dados do ADR-0020, aceite só se melhorar o "Ritmo certo" em músicas não vistas (ADR-0021)
+- [x] Detetar onde começa o compasso pelas notas graves e pelas mudanças de acorde (ADR-0022, M3-downbeat: fase certa 0,36→0,46 e 0,21→0,47 no GuitarSet)
+- [ ] (Reavaliar com os Resultados) detetor de 1.º tempo treinado e compassos que não sejam 4/4
 - [ ] (Reavaliar com dados suficientes) fine-tuning da deteção de notas — o treino do Basic Pitch usa TensorFlow (excluído, ADR-0002) e o modelo ONNX não é treinável diretamente
 
 ## Desktop (ADR-0008)

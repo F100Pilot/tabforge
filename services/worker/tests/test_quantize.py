@@ -119,3 +119,25 @@ def test_scale_beats_halves_or_doubles_the_beat_grid() -> None:
     assert scale_beats(beats, 2.0) == [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
     assert scale_beats([3.0, 1.0, 2.0], 2.0) == [1.0, 1.5, 2.0, 2.5, 3.0]  # any order in
     assert scale_beats([1.0], 0.5) == [1.0]
+
+
+def test_a_downbeat_phase_puts_a_pickup_before_bar_two() -> None:
+    # ADR-0022: the downbeat is grid beat 1, so grid beat 0 is the last beat of bar 1.
+    q = quantize([_n(0.0, 0.4), _n(0.5, 0.9)], BEATS, downbeat=1)
+    assert [e.start for e in q.events] == [3 * TICKS_PER_BEAT, 4 * TICKS_PER_BEAT]
+    assert q.total_ticks == 2 * TICKS_PER_BAR
+
+
+def test_triplet_beats_move_with_the_pickup() -> None:
+    third = BEAT / 3
+    notes = [_n(t, t + 0.1) for t in (0.0, third, 2 * third)] + [_n(0.5, 1.0)]
+    q = quantize(notes, BEATS, downbeat=2)
+    assert q.triplet_beats == frozenset({2})
+    assert [e.start for e in q.events] == [24, 28, 32, 36]
+
+
+def test_beat_grid_is_the_one_quantize_uses() -> None:
+    from tabforge_worker.arrange.quantize import beat_grid
+
+    grid = beat_grid(BEATS, first=0.6, last=2.0)
+    assert grid[0] == 0.5 and grid[1] == 1.0
