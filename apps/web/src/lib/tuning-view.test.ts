@@ -8,6 +8,7 @@ import {
   statusLine,
   tuningProblemMessage,
   inUseLine,
+  rhythmLines,
   weightRows,
 } from "./tuning-view";
 import { ProblemError } from "./api";
@@ -23,6 +24,16 @@ const base: Tuning = {
   updated_at: null,
   min_notes: 200,
   min_tabs: 1,
+  rhythm: {
+    status: "none",
+    songs: 0,
+    default_accuracy: null,
+    tuned_accuracy: null,
+    in_use: false,
+    tempo_factor: null,
+    triplet_ratio: null,
+    min_songs: 2,
+  },
 };
 
 describe("statusLine", () => {
@@ -89,4 +100,26 @@ describe("tuningProblemMessage", () => {
     expect(tuningProblemMessage(p)).toBe("Falhou.");
     expect(tuningProblemMessage(new Error("boom"))).toBe("Não foi possível contactar o servidor.");
   });
+});
+
+
+describe("rhythmLines (ADR-0021)", () => {
+  const r = base.rhythm;
+  it("explains how many songs it needs", () =>
+    expect(rhythmLines({ ...r, songs: 1, status: "insufficient" })).toEqual([
+      "Ritmo: ainda não aprendeu (1 música com os dados do ritmo; precisa de 2).",
+    ]));
+  it("says what it learnt and that it is in use", () =>
+    expect(
+      rhythmLines({ ...r, status: "ready", songs: 3, default_accuracy: 0.41, tuned_accuracy: 0.73, in_use: true, tempo_factor: 0.5, triplet_ratio: 0 }),
+    ).toEqual([
+      "Ritmo: aprendeu com 3 músicas.",
+      "Ritmo certo: 41 % → 73 % (medido em músicas que não serviram para aprender)",
+      "Em uso: conta metade das batidas detetadas (andamento a metade); sem tercinas.",
+    ]));
+  it("keeps the default when it did not help", () =>
+    expect(rhythmLines({ ...r, status: "ready", songs: 2, default_accuracy: 0.8, tuned_accuracy: 0.8 })[2]).toBe(
+      "O ritmo aprendido não melhorou; continua o de origem.",
+    ));
+  it("while learning", () => expect(rhythmLines({ ...r, status: "stale" })).toEqual(["Ritmo: a aprender…"]));
 });

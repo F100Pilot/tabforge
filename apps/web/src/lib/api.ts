@@ -935,6 +935,40 @@ export interface Tuning {
   updated_at: string | null;
   min_notes: number;
   min_tabs: number;
+  /** ADR-0021: the learnt quantizer. */
+  rhythm: TuningRhythm;
+}
+
+export interface TuningRhythm {
+  status: TuningStatus;
+  songs: number;
+  /** "Ritmo certo" with the default and the learnt settings, on held-out songs. */
+  default_accuracy: number | null;
+  tuned_accuracy: number | null;
+  in_use: boolean;
+  /** 0.5: half the tracked beats; 2: twice. */
+  tempo_factor: number | null;
+  /** 0: never triplets; 1: whenever they fit better. */
+  triplet_ratio: number | null;
+  min_songs: number;
+}
+
+function parseTuningRhythm(v: unknown): TuningRhythm {
+  if (
+    !isRec(v) ||
+    !isStr(v.status) ||
+    !TUNING_STATUSES.includes(v.status) ||
+    !isNum(v.songs) ||
+    !isNullableNum(v.default_accuracy) ||
+    !isNullableNum(v.tuned_accuracy) ||
+    typeof v.in_use !== "boolean" ||
+    !isNullableNum(v.tempo_factor) ||
+    !isNullableNum(v.triplet_ratio) ||
+    !isNum(v.min_songs)
+  ) {
+    throw new ResponseShapeError("aprendizagem");
+  }
+  return v as unknown as TuningRhythm;
 }
 
 export function parseTuning(v: unknown): Tuning {
@@ -970,6 +1004,7 @@ export function parseTuning(v: unknown): Tuning {
     updated_at: v.updated_at,
     min_notes: v.min_notes,
     min_tabs: v.min_tabs,
+    rhythm: parseTuningRhythm(v.rhythm),
   };
 }
 

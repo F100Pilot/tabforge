@@ -9,6 +9,7 @@ import {
   statusLine,
   tuningProblemMessage,
   inUseLine,
+  rhythmLines,
   weightRows,
 } from "@/lib/tuning-view";
 import { SignInPrompt } from "./sign-in-prompt";
@@ -115,6 +116,17 @@ export function LearningPanel() {
         O TabForge ajusta a escolha de corda e traste com as tabs certas que importa e com as correções que faz. As
         tabs já geradas não mudam sozinhas.
       </p>
+      <div className="learning-rhythm">
+        {rhythmLines(tuning.rhythm).map((line, i) => (
+          <p key={i} className={line.startsWith("Ritmo certo") ? "mono learning-accuracy" : undefined}>
+            {line}
+          </p>
+        ))}
+        <p className="muted learning-hint">
+          O ritmo aprende-se com as músicas que têm a tab certa e foram transcritas a partir desta versão (use
+          &quot;Transcrever outra vez&quot; nas antigas). Vale para as transcrições seguintes.
+        </p>
+      </div>
       {rows.length > 0 && (
         <details className="learning-details">
           <summary>Detalhes técnicos</summary>

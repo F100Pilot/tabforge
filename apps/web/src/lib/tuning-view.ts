@@ -53,3 +53,46 @@ export function tuningProblemMessage(err: unknown): string {
   if (err instanceof ProblemError) return err.message;
   return "Não foi possível contactar o servidor.";
 }
+
+const TEMPO_WORDS: Record<string, string> = {
+  "0.5": "conta metade das batidas detetadas (andamento a metade)",
+  "1": "usa as batidas detetadas",
+  "2": "conta o dobro das batidas detetadas (andamento a dobrar)",
+};
+const TRIPLET_WORDS: Record<string, string> = {
+  "0": "sem tercinas",
+  "0.25": "tercinas só quando muito claras",
+  "0.5": "tercinas como antes",
+  "0.75": "tercinas mais facilmente",
+  "1": "tercinas sempre que encaixam melhor",
+};
+
+/** ADR-0021: the learnt rhythm, in a few lines for the "Aprendizagem" card. */
+export function rhythmLines(r: Tuning["rhythm"]): string[] {
+  switch (r.status) {
+    case "none":
+      return [`Ritmo: ainda não aprendeu (precisa de ${r.min_songs} músicas com a tab certa, transcritas desde esta versão).`];
+    case "stale":
+      return ["Ritmo: a aprender…"];
+    case "insufficient":
+      return [
+        `Ritmo: ainda não aprendeu (${plural(r.songs, "música", "músicas")} com os dados do ritmo; precisa de ${r.min_songs}).`,
+      ];
+    case "ready": {
+      const lines = [`Ritmo: aprendeu com ${plural(r.songs, "música", "músicas")}.`];
+      if (r.default_accuracy !== null && r.tuned_accuracy !== null) {
+        lines.push(
+          `Ritmo certo: ${formatPercent(r.default_accuracy)} → ${formatPercent(r.tuned_accuracy)} (medido em músicas que não serviram para aprender)`,
+        );
+      }
+      if (r.in_use && r.tempo_factor !== null && r.triplet_ratio !== null) {
+        const tempo = TEMPO_WORDS[String(r.tempo_factor)] ?? "";
+        const triplets = TRIPLET_WORDS[String(r.triplet_ratio)] ?? "";
+        lines.push(`Em uso: ${[tempo, triplets].filter(Boolean).join("; ")}.`);
+      } else {
+        lines.push("O ritmo aprendido não melhorou; continua o de origem.");
+      }
+      return lines;
+    }
+  }
+}

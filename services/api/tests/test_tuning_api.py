@@ -87,6 +87,41 @@ def test_without_a_profile_the_status_is_none(client: TestClient) -> None:
         "updated_at": None,
         "min_notes": 200,
         "min_tabs": 1,
+        "rhythm": {
+            "status": "none",
+            "songs": 0,
+            "default_accuracy": None,
+            "tuned_accuracy": None,
+            "in_use": False,
+            "tempo_factor": None,
+            "triplet_ratio": None,
+            "min_songs": 2,
+        },
+    }
+
+
+def test_the_learnt_rhythm_is_reported(client: TestClient, engine: Engine) -> None:
+    # ADR-0021: refreshed with the weights, reported apart from them.
+    client.post("/v1/me/tuning")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE fretting_profiles SET status = 'ready', rhythm_status = 'ready', "
+                "rhythm = CAST(:r AS jsonb), rhythm_default_accuracy = 0.41, "
+                "rhythm_tuned_accuracy = 0.73, rhythm_songs = 3"
+            ),
+            {"r": json.dumps({"tempo_factor": 0.5, "triplet_ratio": 0.25})},
+        )
+    rhythm = client.get("/v1/me/tuning").json()["rhythm"]
+    assert rhythm == {
+        "status": "ready",
+        "songs": 3,
+        "default_accuracy": 0.41,
+        "tuned_accuracy": 0.73,
+        "in_use": True,
+        "tempo_factor": 0.5,
+        "triplet_ratio": 0.25,
+        "min_songs": 2,
     }
 
 

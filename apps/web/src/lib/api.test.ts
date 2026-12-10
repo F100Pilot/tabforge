@@ -369,6 +369,16 @@ describe("tuning", () => {
     updated_at: "2026-11-05T10:00:00Z",
     min_notes: 200,
     min_tabs: 2,
+    rhythm: {
+      status: "ready",
+      songs: 2,
+      default_accuracy: 0.4,
+      tuned_accuracy: 0.6,
+      in_use: true,
+      tempo_factor: 0.5,
+      triplet_ratio: 0.25,
+      min_songs: 2,
+    },
   };
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -383,6 +393,8 @@ describe("tuning", () => {
   });
   it("rejects bad shapes", () => {
     expect(() => parseTuning({ ...body, status: "weird" })).toThrow(ResponseShapeError);
+    expect(() => parseTuning({ ...body, rhythm: { ...body.rhythm, songs: "2" } })).toThrow(ResponseShapeError);
+    expect(parseTuning(body).rhythm.tempo_factor).toBe(0.5);
     expect(() => parseTuning({ ...body, tabs: "3" })).toThrow(ResponseShapeError);
     expect(() => parseTuning({ ...body, weights: { span: 1 } })).toThrow(ResponseShapeError);
     expect(() => parseTuning({ ...body, in_use: 1 })).toThrow(ResponseShapeError);

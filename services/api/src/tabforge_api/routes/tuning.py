@@ -57,6 +57,24 @@ class WeightsOut(BaseModel):
     open_move: float
 
 
+MIN_RHYTHM_SONGS = 2  # ADR-0021 (tabforge_worker.rhythm_learning.MIN_SONGS)
+TEMPO_FACTORS = (0.5, 1.0, 2.0)
+TRIPLET_RATIOS = (0.0, 0.25, 0.5, 0.75, 1.0)
+
+
+class RhythmOut(BaseModel):
+    """The learnt quantizer (ADR-0021): "ritmo certo" before/after on held-out songs."""
+
+    status: Literal["none", "stale", "ready", "insufficient"]
+    songs: int
+    default_accuracy: float | None
+    tuned_accuracy: float | None
+    in_use: bool
+    tempo_factor: float | None  # 0.5: half the tracked beats; 2: twice
+    triplet_ratio: float | None  # 0: never triplets; higher: triplets more easily
+    min_songs: int = MIN_RHYTHM_SONGS
+
+
 class TuningOut(BaseModel):
     status: Literal["none", "stale", "ready", "insufficient"]
     tabs: int
@@ -68,6 +86,7 @@ class TuningOut(BaseModel):
     updated_at: datetime | None
     min_notes: int = MIN_NOTES
     min_tabs: int = MIN_TABS
+    rhythm: RhythmOut
 
 
 _STATUSES: dict[str, Literal["stale", "ready", "insufficient"]] = {
@@ -87,6 +106,38 @@ def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 4)
 
 
+def _rhythm_out(profile: FrettingProfile | None) -> RhythmOut:
+    if profile is None:
+        return RhythmOut(
+            status="none",
+            songs=0,
+            default_accuracy=None,
+            tuned_accuracy=None,
+            in_use=False,
+            tempo_factor=None,
+            triplet_ratio=None,
+        )
+    value = profile.rhythm if isinstance(profile.rhythm, dict) else {}
+    factor, ratio = value.get("tempo_factor"), value.get("triplet_ratio")
+    valid = isinstance(factor, int | float) and isinstance(ratio, int | float)
+    valid = valid and factor in TEMPO_FACTORS and ratio in TRIPLET_RATIOS
+    if profile.status == "stale":
+        status: Literal["none", "stale", "ready", "insufficient"] = "stale"
+    elif profile.rhythm_status in ("ready", "insufficient"):
+        status = "ready" if profile.rhythm_status == "ready" else "insufficient"
+    else:
+        status = "none"
+    return RhythmOut(
+        status=status,
+        songs=profile.rhythm_songs,
+        default_accuracy=_round(profile.rhythm_default_accuracy),
+        tuned_accuracy=_round(profile.rhythm_tuned_accuracy),
+        in_use=profile.rhythm_status == "ready" and valid,
+        tempo_factor=float(factor) if valid and factor is not None else None,
+        triplet_ratio=float(ratio) if valid and ratio is not None else None,
+    )
+
+
 def _out(profile: FrettingProfile | None) -> TuningOut:
     if profile is None:
         return TuningOut(
@@ -98,6 +149,7 @@ def _out(profile: FrettingProfile | None) -> TuningOut:
             in_use=False,
             weights=None,
             updated_at=None,
+            rhythm=_rhythm_out(None),
         )
     weights = _weights(profile.weights)
     status = _STATUSES[profile.status]
@@ -110,6 +162,7 @@ def _out(profile: FrettingProfile | None) -> TuningOut:
         in_use=status == "ready" and weights is not None,
         weights=weights,
         updated_at=profile.updated_at,
+        rhythm=_rhythm_out(profile),
     )
 
 
