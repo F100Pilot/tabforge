@@ -72,3 +72,37 @@ def test_counts_for_the_daily_quota_online(engine: Engine, database_url: str) ->
     resp = client.post(f"/v1/tabs/{song['tab']}/retranscribe")
     assert resp.status_code == 429
     assert resp.json()["code"] == "quota_exceeded"
+
+
+def test_a_band_recording_can_choose_its_separation(
+    client: TestClient, engine: Engine, store: FakeStore
+) -> None:
+    # ADR-0019: _song makes "mix" recordings.
+    song = _song(engine, store)
+    resp = client.post(
+        f"/v1/tabs/{song['tab']}/retranscribe", json={"separation": "guitar_other_piano"}
+    )
+    assert resp.status_code == 201, resp.text
+    with engine.connect() as conn:
+        separations = conn.execute(text("SELECT separation FROM jobs ORDER BY created_at")).all()
+    assert [s for (s,) in separations] == [None, "guitar_other_piano"]
+
+
+def test_an_unknown_separation_is_refused(
+    client: TestClient, engine: Engine, store: FakeStore
+) -> None:
+    song = _song(engine, store)
+    resp = client.post(f"/v1/tabs/{song['tab']}/retranscribe", json={"separation": "drums"})
+    assert resp.status_code == 422
+
+
+def test_a_guitar_only_recording_has_nothing_to_separate(
+    client: TestClient, engine: Engine, store: FakeStore
+) -> None:
+    song = _song(engine, store)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE audio_assets SET source_kind = 'guitar_stem'"))
+    resp = client.post(f"/v1/tabs/{song['tab']}/retranscribe", json={"separation": "guitar"})
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "separation_needs_band"
+    assert client.post(f"/v1/tabs/{song['tab']}/retranscribe").status_code == 201

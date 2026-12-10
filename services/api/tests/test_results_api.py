@@ -114,6 +114,22 @@ def test_latest_ai_revision_against_the_previous_one(client: TestClient, engine:
     assert totals["position_accuracy"] == 0.75
 
 
+def test_each_result_says_which_separation_it_used(client: TestClient, engine: Engine) -> None:
+    tab = _song(engine, [("ai", RIGHT), ("ai", RIGHT)])
+    with engine.begin() as conn:  # the newest from three stems, the older from the default
+        conn.execute(
+            text(
+                "UPDATE tab_revisions SET separation = CASE WHEN created_at = "
+                "(SELECT max(created_at) FROM tab_revisions WHERE tab_id = :t) "
+                "THEN 'guitar_other_piano' ELSE 'guitar' END WHERE tab_id = :t"
+            ),
+            {"t": tab},
+        )
+    [item] = client.get("/v1/results").json()["items"]
+    assert item["latest"]["separation"] == "guitar_other_piano"
+    assert item["previous"]["separation"] == "guitar"
+
+
 def test_edited_and_learned_revisions_do_not_count(client: TestClient, engine: Engine) -> None:
     _song(engine, [("ai", RIGHT), ("learned", RIGHT), ("user", RIGHT)])
     [item] = client.get("/v1/results").json()["items"]

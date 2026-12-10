@@ -38,6 +38,7 @@ class Counts(BaseModel):
 class RevisionResult(Counts):
     revision_id: uuid.UUID
     created_at: datetime
+    separation: str | None  # Demucs stems of a band recording (ADR-0019)
 
 
 class ResultItem(BaseModel):
@@ -86,6 +87,7 @@ def _measure(
     return RevisionResult(
         revision_id=revision.id,
         created_at=revision.created_at,
+        separation=revision.separation,
         **_counts(result.reference_notes, result.ai_notes, result.matched, positions),
     )
 

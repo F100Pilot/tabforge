@@ -6,8 +6,10 @@ revision of that tab, so the title, correct tabs and history stay.
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
 from tabforge_api.deps import CurrentUser, SessionDep, SettingsDep, limit_writes
@@ -19,9 +21,20 @@ from tabforge_api.routes.tabs import owned_tab
 router = APIRouter(prefix="/v1/tabs", tags=["tabs"])
 
 
+class RetranscribeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # ADR-0019: Demucs stems for a band recording; None = the default ("guitar").
+    separation: Literal["guitar", "guitar_other_piano"] | None = None
+
+
 @router.post("/{tab_id}/retranscribe", status_code=201, dependencies=[Depends(limit_writes)])
 def retranscribe(
-    tab_id: uuid.UUID, user: CurrentUser, session: SessionDep, settings: SettingsDep
+    tab_id: uuid.UUID,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
+    body: RetranscribeIn | None = None,
 ) -> JobOut:
     tab = owned_tab(session, user, tab_id, lock=True)  # serialises two clicks on the same tab
     rows = session.execute(
@@ -37,6 +50,9 @@ def retranscribe(
         raise ProblemError(
             409, "audio_unavailable", "the recording of this tab is no longer stored"
         )
+    separation = body.separation if body is not None else None
+    if separation is not None and asset.source_kind != "mix":
+        raise ProblemError(422, "separation_needs_band", "only band recordings are separated")
     quota = settings.daily_upload_quota
     if quota is not None:
         recent = session.execute(
@@ -55,7 +71,7 @@ def retranscribe(
                 f"daily limit of {quota} transcriptions reached",
                 headers={"Retry-After": "3600"},
             )
-    job = Job(audio_id=asset.id, status="queued", attempts=0, tab_id=tab.id)
+    job = Job(audio_id=asset.id, status="queued", attempts=0, tab_id=tab.id, separation=separation)
     session.add(job)
     session.flush()
     session.refresh(job)
