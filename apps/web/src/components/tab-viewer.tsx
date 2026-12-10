@@ -6,6 +6,7 @@ import type { AlphaTabApi } from "@coderline/alphatab";
 import { getTab, isUnauthenticated, readScoreInfo, type ScoreInfo, type Tab } from "@/lib/api";
 import { SignInPrompt } from "./sign-in-prompt";
 import { RefretPanel } from "./refret-panel";
+import { RetranscribeButton } from "./retranscribe-button";
 import { TabCompare } from "./tab-compare";
 import { formatClock, formatTuning } from "@/lib/format";
 import { exportScore, saveFile, type ExportFormat } from "@/lib/export";
@@ -163,6 +164,7 @@ function TabHeader({
             ))}
           </div>
           <ExportMenu tab={tab} onPrint={onPrint} />
+          <RetranscribeButton tabId={tab.id} />
           <Link
             href={`/tabs/${encodeURIComponent(tab.id)}/edit`}
             className="btn btn-primary"

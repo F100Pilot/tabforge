@@ -360,6 +360,97 @@ export function parseYoutubeImport(v: unknown): YoutubeImport {
   return { job: parseJob(v.job), title: v.title, mp3_path: v.mp3_path };
 }
 
+/** ADR-0018: transcribe the tab's recording again; the result becomes a new revision of the tab. */
+export async function retranscribeTab(tabId: string): Promise<Job> {
+  return parseJob(await request(`/v1/tabs/${encodeURIComponent(tabId)}/retranscribe`, { method: "POST" }));
+}
+
+export interface ResultCounts {
+  reference_notes: number;
+  ai_notes: number;
+  matched: number;
+  positions_ok: number;
+  /** "Notas encontradas". */
+  recall: number;
+  /** 1 − "notas a mais". */
+  precision: number;
+  f1: number;
+  position_accuracy: number | null;
+}
+
+export interface RevisionResult extends ResultCounts {
+  revision_id: string;
+  created_at: string;
+}
+
+export interface ResultItem {
+  tab_id: string;
+  title: string;
+  track_index: number;
+  track_name: string | null;
+  reference_filename: string;
+  reference_track: string;
+  source_kind: string | null;
+  latest: RevisionResult | null;
+  previous: RevisionResult | null;
+}
+
+export interface KindTotals extends ResultCounts {
+  source_kind: string;
+  songs: number;
+}
+
+export interface Results {
+  items: ResultItem[];
+  totals: KindTotals[];
+}
+
+function isCounts(v: Rec): boolean {
+  return (
+    isNum(v.reference_notes) &&
+    isNum(v.ai_notes) &&
+    isNum(v.matched) &&
+    isNum(v.positions_ok) &&
+    isNum(v.recall) &&
+    isNum(v.precision) &&
+    isNum(v.f1) &&
+    isNullableNum(v.position_accuracy)
+  );
+}
+
+function isRevisionResult(v: unknown): boolean {
+  return v === null || (isRec(v) && isCounts(v) && isStr(v.revision_id) && isStr(v.created_at));
+}
+
+/** ADR-0018: GET /v1/results. */
+export function parseResults(v: unknown): Results {
+  if (!isRec(v) || !Array.isArray(v.items) || !Array.isArray(v.totals)) throw new ResponseShapeError("results");
+  for (const it of v.items) {
+    if (
+      !isRec(it) ||
+      !isStr(it.tab_id) ||
+      !isStr(it.title) ||
+      !isNum(it.track_index) ||
+      !isNullableStr(it.track_name) ||
+      !isStr(it.reference_filename) ||
+      !isStr(it.reference_track) ||
+      !isNullableStr(it.source_kind) ||
+      !isRevisionResult(it.latest) ||
+      !isRevisionResult(it.previous)
+    ) {
+      throw new ResponseShapeError("results");
+    }
+  }
+  for (const t of v.totals) {
+    if (!isRec(t) || !isStr(t.source_kind) || !isNum(t.songs) || !isCounts(t)) throw new ResponseShapeError("results");
+  }
+  return v as unknown as Results;
+}
+
+export async function getResults(signal?: AbortSignal): Promise<Results> {
+  return parseResults(await request("/v1/results", { signal }));
+}
+
 /** Desktop only (ADR-0014): the API downloads the audio as MP3 and queues the job. */
 export async function importYoutube(url: string, kind: SourceKind) {
   return parseYoutubeImport(
